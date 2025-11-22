@@ -10,6 +10,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@netlify/plugin-nextjs": "^5.14.7",
     "next": "^14.0.0",
     "papaparse": "^5.5.3",
     "plotly.js": "^2.35.3",
