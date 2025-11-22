@@ -1,169 +1,117 @@
-import { useEffect, useState } from 'react';
-import dynamic from 'next/dynamic';
-import useStore from '../store/useStore';
-import FilterPanel from '../components/FilterPanel';
-import SearchBar from '../components/SearchBar';
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { loadCSV } from "../utils/loadCsv";
 
-// Dynamically import charts to avoid SSR issues
-const BarChart = dynamic(() => import('../components/Charts/BarChart'), { ssr: false });
-const LineChart = dynamic(() => import('../components/Charts/LineChart'), { ssr: false });
-const Heatmap = dynamic(() => import('../components/Charts/Heatmap'), { ssr: false });
-const MapPlot = dynamic(() => import('../components/Charts/MapPlot'), { ssr: false });
-const PieChart = dynamic(() => import('../components/Charts/PieChart'), { ssr: false });
+// Load Plotly dynamically to avoid SSR issues
+const Plot = dynamic(() => import("react-plotly.js"), { ssr: false });
 
-/**
- * Explore page - Main interactive dashboard
- */
-export default function Explore() {
-  const { rawData, filteredData, isLoading, setRawData, applyFilters } = useStore();
-  const [dataLoaded, setDataLoaded] = useState(false);
+export default function ExplorePage() {
+  const [data, setData] = useState([]);
+  const [filtered, setFiltered] = useState([]);
 
-  // Load data on mount
+  const [borough, setBorough] = useState("");
+  const [year, setYear] = useState("");
+  const [search, setSearch] = useState("");
+
+  // Load CSV on page load
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const response = await fetch('/api/load-data');
-        if (response.ok) {
-          const data = await response.json();
-          setRawData(data);
-          setDataLoaded(true);
-        } else {
-          console.error('Failed to load data');
-        }
-      } catch (error) {
-        console.error('Error loading data:', error);
-      }
-    };
+    loadCSV().then((csvData) => {
+      setData(csvData);
+      setFiltered(csvData);
+    });
+  }, []);
 
-    if (rawData.length === 0) {
-      loadData();
-    } else {
-      setDataLoaded(true);
+  function generateReport() {
+    let result = data;
+
+    if (borough) {
+      result = result.filter((x) => x.BOROUGH === borough);
     }
-  }, [rawData.length, setRawData]);
 
-  // Apply filters when data is loaded
-  useEffect(() => {
-    if (dataLoaded && rawData.length > 0) {
-      applyFilters();
+    if (year) {
+      result = result.filter((x) => x.CRASH_DATE?.includes(year));
     }
-  }, [dataLoaded, rawData, applyFilters]);
 
-  const handleGenerateReport = () => {
-    applyFilters();
-  };
+    if (search) {
+      const s = search.toLowerCase();
+      result = result.filter((x) => JSON.stringify(x).toLowerCase().includes(s));
+    }
+
+    setFiltered(result);
+  }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="container mx-auto px-4 py-6">
-        {/* Header */}
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Explore Data</h1>
-          <p className="text-gray-600">Interactive dashboard with filters and visualizations</p>
-        </div>
+    <div className="p-10 max-w-6xl mx-auto">
+      <h1 className="text-3xl font-bold mb-6">Explore Crash Data</h1>
 
-        {/* Search Bar */}
-        <div className="mb-6">
-          <SearchBar />
-        </div>
+      {/* Filters */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        
+        {/* Borough Filter */}
+        <select
+          value={borough}
+          onChange={(e) => setBorough(e.target.value)}
+          className="border p-2 rounded"
+        >
+          <option value="">Select Borough</option>
+          <option>Manhattan</option>
+          <option>Brooklyn</option>
+          <option>Queens</option>
+          <option>Bronx</option>
+          <option>Staten Island</option>
+        </select>
 
-        {/* Generate Report Button */}
-        <div className="mb-6">
-          <button
-            onClick={handleGenerateReport}
-            className="bg-primary-600 hover:bg-primary-700 text-white font-semibold py-3 px-8 rounded-lg shadow-md transition-colors"
-          >
-            Generate Report
-          </button>
-        </div>
+        {/* Year Filter */}
+        <select
+          value={year}
+          onChange={(e) => setYear(e.target.value)}
+          className="border p-2 rounded"
+        >
+          <option value="">Select Year</option>
+          <option>2025</option>
+          <option>2024</option>
+          <option>2023</option>
+          <option>2022</option>
+          <option>2021</option>
+          <option>2020</option>
+        </select>
 
-        {isLoading || !dataLoaded ? (
-          <div className="text-center py-12">
-            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600"></div>
-            <p className="mt-4 text-gray-600">Loading data...</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-            {/* Filter Panel - Left Side */}
-            <div className="lg:col-span-1">
-              <FilterPanel />
-            </div>
+        {/* Search field */}
+        <input
+          type="text"
+          placeholder="Search (ex: Brooklyn 2022)"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="border p-2 rounded"
+        />
+      </div>
 
-            {/* Visualizations - Right Side */}
-            <div className="lg:col-span-3 space-y-6">
-              {/* Stats Summary */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <h2 className="text-xl font-bold text-gray-800 mb-4">Summary</h2>
-                <div className="grid grid-cols-3 gap-4">
-                  <div className="text-center">
-                    <p className="text-3xl font-bold text-primary-600">{filteredData.length}</p>
-                    <p className="text-sm text-gray-600">Total Records</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-3xl font-bold text-green-600">
-                      {filteredData.filter(item => 
-                        (item.injury_type || item.person_injury || '').toLowerCase().includes('fatal')
-                      ).length}
-                    </p>
-                    <p className="text-sm text-gray-600">Fatalities</p>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-3xl font-bold text-orange-600">
-                      {filteredData.filter(item => 
-                        (item.injury_type || item.person_injury || '').toLowerCase().includes('injury')
-                      ).length}
-                    </p>
-                    <p className="text-sm text-gray-600">Injuries</p>
-                  </div>
-                </div>
-              </div>
+      {/* Generate Report Button */}
+      <button
+        onClick={generateReport}
+        className="bg-blue-600 text-white px-4 py-2 rounded"
+      >
+        Generate Report
+      </button>
 
-              {/* Bar Chart */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div style={{ height: '400px' }}>
-                  <BarChart data={filteredData} />
-                </div>
-              </div>
-
-              {/* Line Chart */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div style={{ height: '400px' }}>
-                  <LineChart data={filteredData} />
-                </div>
-              </div>
-
-              {/* Heatmap */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div style={{ height: '400px' }}>
-                  <Heatmap data={filteredData} />
-                </div>
-              </div>
-
-              {/* Map and Pie Charts Row */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="bg-white rounded-lg shadow-md p-6">
-                  <div style={{ height: '500px' }}>
-                    <MapPlot data={filteredData} />
-                  </div>
-                </div>
-                <div className="bg-white rounded-lg shadow-md p-6">
-                  <div style={{ height: '500px' }}>
-                    <PieChart data={filteredData} type="injury" />
-                  </div>
-                </div>
-              </div>
-
-              {/* Contributing Factors Pie Chart */}
-              <div className="bg-white rounded-lg shadow-md p-6">
-                <div style={{ height: '400px' }}>
-                  <PieChart data={filteredData} type="factor" />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+      {/* Chart */}
+      <div className="mt-10">
+        <Plot
+          data={[
+            {
+              x: filtered.map((d) => d.CRASH_DATE),
+              y: filtered.map((d) => d.INJURED_PEDESTRIANS || 0),
+              type: "bar",
+              marker: { color: "royalblue" },
+            },
+          ]}
+          layout={{
+            title: "Pedestrian Injuries Over Time",
+            xaxis: { title: "Date" },
+            yaxis: { title: "Injuries" },
+          }}
+        />
       </div>
     </div>
   );
 }
-
